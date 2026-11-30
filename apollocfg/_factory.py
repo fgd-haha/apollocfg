@@ -60,6 +60,7 @@ def create_config_manager(
     max_retry_backoff: float = 30.0,
     refresh_interval: float = 300.0,
     startup_timeout: Optional[float] = None,
+    label: Optional[str] = None,
 ) -> ConfigManager:
     """以显式参数创建 ConfigManager。
 
@@ -87,6 +88,7 @@ def create_config_manager(
         max_retry_backoff=max_retry_backoff,
         refresh_interval=refresh_interval,
         startup_timeout=startup_timeout,
+        label=label,
     )
     if auto_start:
         manager.start()
@@ -97,6 +99,7 @@ def create_config_manager_from_env(
     auto_start: bool = True,
     on_resolved: Optional[ResolvedAssertion] = None,
     static_fallback: Optional[Mapping[str, Mapping[str, str]]] = None,
+    label: Optional[str] = None,
 ) -> ConfigManager:
     """从环境变量构建 ConfigManager。
 
@@ -119,7 +122,8 @@ def create_config_manager_from_env(
         APOLLO_STARTUP_TIMEOUT    start() 阻塞上界（秒，默认不限制）
 
     ``on_resolved`` 与 ``static_fallback`` 只能通过参数传入——前者是可调用对象，
-    后者是嵌套映射，都没法用环境变量表达。
+    后者是嵌套映射，都没法用环境变量表达。灰度 ``label`` 也只通过参数传入，
+    SDK 不读取平台特定的灰度环境变量。
 
     若已安装 ``python-dotenv``，会先调用 ``load_dotenv()``（未安装则跳过）。
 
@@ -160,4 +164,5 @@ def create_config_manager_from_env(
         refresh_interval=_env_float("APOLLO_REFRESH_INTERVAL", 300.0),
         startup_timeout=_env_float("APOLLO_STARTUP_TIMEOUT", None),
         auto_start=auto_start,
+        label=label,
     )

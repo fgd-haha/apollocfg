@@ -141,6 +141,7 @@ class ApolloClient:
         max_retry_backoff: float = 30.0,
         refresh_interval: float = 300.0,
         startup_timeout: Optional[float] = None,
+        label: Optional[str] = None,
     ) -> None:
         if not config_url and not meta_server:
             raise ValueError("config_url 与 meta_server 至少提供一个")
@@ -162,6 +163,7 @@ class ApolloClient:
         self.env = env
         self.namespaces: List[str] = list(namespaces or [DEFAULT_NAMESPACE])
         self.client_ip = client_ip
+        self.label = (label or "").strip()
         self.access_key_secret = access_key_secret
         self.allow_fallback = allow_fallback
         self.require_resolved_keys = require_resolved_keys
@@ -1071,6 +1073,8 @@ class ApolloClient:
             params["releaseKey"] = release_key
         if self.client_ip:
             params["ip"] = self.client_ip
+        if self.label:
+            params["label"] = self.label
         timeout = self.request_timeout
         if timeout_budget is not None:
             # 至少留 0.1s，否则等于不发请求
@@ -1188,14 +1192,15 @@ class ApolloClient:
             {"namespaceName": ns, "notificationId": self._notification_ids.get(ns, -1)}
             for ns in self.namespaces
         ]
+        params = {
+            "appId": self.app_id,
+            "cluster": self.cluster,
+            "notifications": json.dumps(notifications),
+        }
+        if self.label:
+            params["label"] = self.label
         resp = self._signed_get(
-            f"{base}/notifications/v2",
-            {
-                "appId": self.app_id,
-                "cluster": self.cluster,
-                "notifications": json.dumps(notifications),
-            },
-            self.poll_timeout,
+            f"{base}/notifications/v2", params, self.poll_timeout
         )
         if resp.status_code == 304:
             return None

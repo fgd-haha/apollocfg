@@ -76,6 +76,7 @@ class ConfigManager:
         max_retry_backoff: float = 30.0,
         refresh_interval: float = 300.0,
         startup_timeout: Optional[float] = None,
+        label: Optional[str] = None,
     ) -> None:
         self._client = ApolloClient(
             app_id=app_id,
@@ -98,6 +99,7 @@ class ConfigManager:
             max_retry_backoff=max_retry_backoff,
             refresh_interval=refresh_interval,
             startup_timeout=startup_timeout,
+            label=label,
         )
         self._ns_callbacks: Dict[str, List[NamespaceCallback]] = defaultdict(list)
         self._client.register_callback(self._dispatch)

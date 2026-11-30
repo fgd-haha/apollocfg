@@ -385,6 +385,29 @@ manager = create_config_manager_from_env()
 pip install apollocfg[dotenv]
 ```
 
+## 灰度标签
+
+通过可选的 `label` 参数传入 Apollo 灰度标签：
+
+```python
+client = ApolloClient(
+    app_id="your-app",
+    meta_server="http://your-meta-server:8080",
+    label="canary",
+)
+```
+
+`ConfigManager`、`create_config_manager` 和 `create_config_manager_from_env` 同样支持
+显式传入 `label`。SDK 不识别部署平台、不自动读取灰度环境变量，也不预设标签值；
+调用方负责获取标签并传入。未传、空串或纯空白时不增加请求参数。
+
+标签用于配置拉取和长轮询的 `label` 查询参数，并在 URL 编码后参与访问密钥签名。
+首次拉取、通知触发的重新拉取和定时刷新使用相同标签；`frozen_keys` 仍保持启动快照。
+标签按客户端实例设置，勿按业务请求修改共享客户端的标签。
+
+需要在 Apollo 为对应 Namespace 配置并发布匹配标签的灰度规则。
+没有匹配规则时 Apollo 可以返回正常配置，不能仅凭传参判断已命中灰度。
+
 ## 异常
 
 ```
@@ -408,6 +431,7 @@ ApolloError
 | `namespaces` | namespace 列表 | `["application"]` |
 | `env` | 环境名标识 | `None` |
 | `client_ip` | 灰度 IP | `None` |
+| `label` | 可选灰度标签，只接受显式传参 | `None` |
 | `access_key_secret` | 访问密钥 | `None` |
 | `required_keys` | 必需 key | `None` |
 | `frozen_keys` | 冻结 key | `None` |
