@@ -1,4 +1,4 @@
-"""日志脱敏：库在任何级别都不得输出配置值。
+"""日志脱敏：库在任何级别都不得输出凭据原文。
 
 动机是真实的反面教材：filamoon/pyapollo 与 apollo-client 2.1.2 都在 INFO 级别
 ``repr`` 整份配置。部署在容器平台上时，这会把数据库密码、API token 直接刷进
@@ -6,6 +6,7 @@
 
 这里用一组"长得像密钥"的值做探针，断言它们不出现在任何一条日志记录里。
 """
+
 from __future__ import annotations
 
 import logging
@@ -82,7 +83,7 @@ def test_no_secret_in_logs_on_change(client_kwargs, caplog):
 
 
 def test_no_secret_in_logs_on_frozen_suppression(client_kwargs, caplog):
-    """冻结 key 被抑制时的日志也只记 key 名。"""
+    """冻结 key 被抑制时也必须脱敏。"""
     rotated = dict(SECRETS, MYSQL_DSN="user:r0tat3d@db.internal:3306/app")
     with requests_mock.Mocker() as m:
         m.get(
@@ -108,9 +109,7 @@ def test_no_secret_in_logs_on_request_failure(client_kwargs, caplog):
         m.get(CONFIGS_PATH, exc=requests.exceptions.ConnectTimeout)
         m.get(NOTIFY_PATH, status_code=304)
         with caplog.at_level(logging.DEBUG, logger="apollocfg"):
-            client = ApolloClient(
-                access_key_secret="my-access-key-secret", **client_kwargs
-            )
+            client = ApolloClient(access_key_secret="my-access-key-secret", **client_kwargs)
             client.start()
             client.stop()
 
@@ -124,9 +123,7 @@ def test_required_keys_warning_names_keys_only(client_kwargs, caplog):
         m.get(CONFIGS_PATH, json=config_payload({"PRESENT": "value-here"}))
         m.get(NOTIFY_PATH, status_code=304)
         with caplog.at_level(logging.WARNING, logger="apollocfg"):
-            client = ApolloClient(
-                required_keys=["PRESENT", "ABSENT"], **client_kwargs
-            )
+            client = ApolloClient(required_keys=["PRESENT", "ABSENT"], **client_kwargs)
             client.start()
             client.stop()
 

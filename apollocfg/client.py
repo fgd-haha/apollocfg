@@ -19,7 +19,7 @@ notificationId，无变更则超时返回 304，客户端随即发起下一轮�
   - ``frozen_keys``    —— 禁止热更新的 key，启动时快照，运行期不随 Apollo 变化。
   - ``allow_fallback`` —— Apollo 不可达时是否允许降级（由调用方静态配置兜底）。
 
-安全：本库在任何日志级别都不输出配置值，只输出 key 名。
+安全：配置日志仅输出脱敏后的值，凭据及连接串中的敏感部分不进入日志。
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ import hmac
 import inspect
 import json
 import logging
+import os
 import random
 import threading
 import time
@@ -46,6 +47,7 @@ from apollocfg.errors import (
     RequiredKeysMissing,
     StartupAssertionFailed,
 )
+from apollocfg.redaction import redact_value
 
 logger = logging.getLogger("apollocfg")
 
@@ -142,6 +144,7 @@ class ApolloClient:
         refresh_interval: float = 300.0,
         startup_timeout: Optional[float] = None,
         label: Optional[str] = None,
+        config_log_callback: Optional[Callable[[str], None]] = None,
     ) -> None:
         if not config_url and not meta_server:
             raise ValueError("config_url 与 meta_server 至少提供一个")
@@ -164,6 +167,7 @@ class ApolloClient:
         self.namespaces: List[str] = list(namespaces or [DEFAULT_NAMESPACE])
         self.client_ip = client_ip
         self.label = (label or "").strip()
+        self.config_log_callback = config_log_callback
         self.access_key_secret = access_key_secret
         self.allow_fallback = allow_fallback
         self.require_resolved_keys = require_resolved_keys
@@ -234,6 +238,39 @@ class ApolloClient:
         self._session = requests.Session()
 
     # ------------------------- 对外 API -------------------------
+    def _config_log(self, namespace: str, event: str, details: Dict[str, Any]) -> None:
+        payload = {
+            "app_id": self.app_id,
+            "cluster": self.cluster,
+            "namespace": namespace,
+            "label": self.label,
+            "source": "sdk_cache",
+            "pod": os.getenv("POD_NAME") or os.getenv("HOSTNAME", ""),
+            **details,
+        }
+        message = (
+            "Apollo config " + event + " " + json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        )
+        if self.config_log_callback is None:
+            logger.info(message)
+        else:
+            try:
+                self.config_log_callback(message)
+            except Exception as exc:  # noqa: BLE001 - logging must not interrupt configuration delivery
+                logger.warning("Configuration log callback failed (%s)", type(exc).__name__)
+
+    def _log_configs(self, namespace: str, configs: Mapping[str, str], event: str) -> None:
+        self._config_log(namespace, event, {"values": redact_value("", configs)})
+
+    def log_configs(self) -> None:
+        """Log redacted SDK cache values after the application's log handlers are ready.
+
+        Does not fetch remotely. This describes SDK values, not rebuilt connections or
+        application globals; static configuration can still require a process restart.
+        """
+        for namespace in self.namespaces:
+            self._log_configs(namespace, self.get_configs(namespace), "snapshot")
+
     def register_callback(self, cb: ChangeCallback) -> ChangeCallback:
         """注册**同步**配置变更回调。可作装饰器使用。
 
@@ -931,9 +968,17 @@ class ApolloClient:
                 suppressed,
             )
 
+        if initial:
+            self._log_configs(namespace, self.get_configs(namespace), "startup")
+        elif raw_changes:
+            safe_changes = {
+                key: {field: redact_value(key, value) for field, value in change.items()}
+                for key, change in raw_changes.items()
+            }
+            self._config_log(
+                namespace, "change", {"changes": safe_changes, "frozen_keys": suppressed}
+            )
         if changes and not initial:
-            # 只记 key 名，绝不记值
-            logger.info("namespace=%s 配置变更: %s", namespace, sorted(changes))
             self._dispatch(namespace, changes)
         return changes
 

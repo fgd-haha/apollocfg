@@ -209,16 +209,19 @@ Servlet 3.0 异步 + Spring `DeferredResult` 把请求挂起（硬编码 60s）�
 
 ## 日志安全
 
-库在**任何日志级别**都不输出配置值，只输出 key 名：
+启动成功拉取 namespace 时记录一行 `Apollo config startup`，后续变更记录一行
+`Apollo config change`（包含 key、old/new、label、Pod）。敏感 key、嵌套 JSON 中的
+密码、URL userinfo/敏感 query 参数以及不可可靠解析的 DSN 均脱敏；普通值原样记录。
+冻结 key 的变更会带 `frozen_keys`，表示 Apollo 侧已变而调用方冻结值不变。
 
-```
-INFO  namespace=application 配置变更: ['FEATURE_FLAG', 'MYSQL_DSN']
-INFO  namespace=application 已冻结 2 个 key（禁止热更新）: ['MYSQL_DSN', 'REDIS_URL']
-WARN  required_keys 未从 Apollo 解析出值，按 allow_fallback=True 继续; missing={'application': ['REDIS_URL']}
-```
+默认使用 `logging.getLogger("apollocfg")` 的 INFO 日志。应用也可传入
+`config_log_callback=logger.info`，把已经脱敏的一行消息交给自己的日志采集器；
+应在 `start()` 前传入。配置回调异常不影响缓存更新与业务变更回调。
+应用日志初始化较晚时，可调用 `client.log_configs()` 补打一份脱敏缓存快照（不会联网）。
+快照仅代表 SDK 配置，不表示连接池或启动期业务全局变量自动重建。
 
-`access_key_secret` 同样不会出现在日志里。测试套件里有专门的断言覆盖这一点
-（`tests/test_logging_redaction.py`）。
+`access_key_secret` 不包含在配置日志元信息中。测试覆盖旧值、新值、嵌套配置、
+URL/DSN、删除、冻结与日志回调异常，确保凭据不进入日志或原始日志参数。
 
 ## 在 asyncio 应用里使用
 
